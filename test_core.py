@@ -17,3 +17,10 @@ assert "&lt;script&gt;" in highlight("<script>")
 assert "HIGH RISK" in gauge_svg(80, "High")
 assert "unknown" in domain_card({"Risk": "Low", "Domain": "a.com", "Type": "typo", "Age (days)": None, "Score": 1})
 print("UI helpers ok")
+import ml
+model = ml.train_on(ml.EXTRA)
+assert ml.predict(model, "URGENT send your OTP now or account blocked") > ml.predict(model, "Dinner at 8 tonight? Let me know.")
+assert isinstance(ml.explain(model, "send your OTP now"), list)
+assert ml.combine(80, 0.1) == 80 and ml.combine(0, 0.9) == 45 and ml.combine(90, 1.0) == 95
+assert model["metrics"]["test"] > 0
+print("ML ok")

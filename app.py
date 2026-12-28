@@ -1,9 +1,18 @@
 import csv, io
 import streamlit as st
 from core import check_message, scan, level
+import ml
 from ui import gauge_svg, highlight, domain_card, COLORS
 
 st.set_page_config(page_title="BrandWatch", page_icon="🔎", layout="wide")
+
+@st.cache_resource
+def get_model():
+    try:
+        return ml.train()
+    except FileNotFoundError:
+        return None
+model = get_model()
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;800&family=Inter&display=swap');
 html, body, p, label, li {font-family:'Inter',sans-serif}
@@ -31,7 +40,7 @@ EXAMPLES = {
 }
 with st.sidebar:
     st.markdown("### Menu")
-    page = st.radio("Go to", ["Check a message", "Scan domains", "How it works"], label_visibility="collapsed")
+    page = st.radio("Go to", ["Check a message", "Scan domains", "Model report", "How it works"], label_visibility="collapsed")
     st.caption("Independent student concept inspired by UBS's public fraud alert. Not affiliated with UBS.")
 
 if page == "Check a message":
@@ -48,8 +57,19 @@ if page == "Check a message":
         st.subheader("Result")
         if run and text.strip():
             score, reasons = check_message(text)
+            words = []
+            if model:
+                prob = ml.predict(model, text)
+                words = ml.explain(model, text)
+                score = ml.combine(score, prob)
             risk = level(score)
             st.markdown(f'<div style="text-align:center">{gauge_svg(score, risk)}</div>', unsafe_allow_html=True)
+            if model:
+                st.metric("ML scam probability", f"{prob:.0%}")
+                if words:
+                    st.markdown("**Words the model found suspicious:** " + " ".join(f"`{w}`" for w in words))
+            else:
+                st.caption("ML model not loaded. Add data/SMSSpamCollection to enable it.")
             st.markdown("**Warning signs**")
             for points, reason in sorted(reasons, reverse=True):
                 st.markdown(f'<div class="reason"><span>{reason}</span><b>+{points}</b></div>', unsafe_allow_html=True)
@@ -80,9 +100,31 @@ elif page == "Scan domains":
             writer = csv.DictWriter(out, fieldnames=rows[0]); writer.writeheader(); writer.writerows(rows)
         st.download_button("Download report", out.getvalue(), "brandwatch_report.csv")
         st.caption("Similar does not mean malicious. Some may belong to UBS or unrelated owners. Verify before reporting, and do not open them.")
+elif page == "Model report":
+    st.subheader("Model report")
+    if not model:
+        st.warning("Add data/SMSSpamCollection to train the model.")
+    else:
+        m = model["metrics"]
+        a, b, c, d = st.columns(4)
+        a.metric("Accuracy", f"{m['accuracy']:.1%}")
+        b.metric("Precision", f"{m['precision']:.1%}")
+        c.metric("Recall", f"{m['recall']:.1%}")
+        d.metric("F1 score", f"{m['f1']:.1%}")
+        st.write(f"Tested on {m['test']} messages the model never saw during training ({m['train']} used for training).")
+        st.markdown("**Confusion matrix**")
+        st.dataframe({"": ["Actually legitimate", "Actually scam"],
+                      "Predicted legitimate": [m["tn"], m["fn"]], "Predicted scam": [m["fp"], m["tp"]]}, hide_index=True)
+        st.markdown(f"""
+- **Precision:** of the messages flagged as scams, how many really were. Low precision means many false alarms ({m['fp']} here).
+- **Recall:** of the real scams, how many were caught. Low recall means scams slip through ({m['fn']} here).
+- **Training data:** the public UCI SMS Spam Collection plus 48 finance examples I wrote myself.
+- **Limit:** the public data is general spam, so these numbers do not prove it catches every bank-impersonation scam.
+""")
 else:
     st.subheader("How it works")
     st.markdown("""
+0. **ML model:** learns scam wording from thousands of labelled messages and can raise the rule score.
 1. **Message check:** looks for scam patterns such as urgency, requests for OTPs or money, short links and fake domains.
 2. **Scoring:** every warning sign adds points. 0-29 is Low, 30-59 is Medium and 60+ is High.
 3. **Domain scan:** generates lookalike names, checks which exist, and adds risk for recent registration.
