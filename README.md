@@ -14,3 +14,7 @@ Early warning for impersonation scams. Independent student concept inspired by U
 
 ## Limits
 Rule-based and mostly English. Similar domains are not proof of fraud. Registration age comes from a public service and may be missing.
+## Known limitations
+- Trained mostly on English SMS spam, so it is weaker on Hinglish. Rules cover some Hinglish phrases.
+- Genuine security warnings such as "never share your OTP" can be flagged as medium risk. This is intentional, because scammers copy that wording.
+- 48 of the training messages were written by me, so results on real bank scams are not proven.
